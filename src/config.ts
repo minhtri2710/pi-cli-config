@@ -5,7 +5,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 export type QueueMode = "all" | "one-at-a-time";
-export type Compaction = { enabled?: boolean; reserveTokens?: number; keepRecentTokens?: number };
+export type ModelCompaction = { reserveTokens?: number; keepRecentTokens?: number };
+export type Compaction = ModelCompaction & { enabled?: boolean; modelOverrides?: Record<string, ModelCompaction> };
 export type CliSettings = {
 	readonly codemodeOnly: boolean;
 	readonly steeringMode?: QueueMode;
@@ -71,11 +72,34 @@ function queueMode(value: unknown): QueueMode | undefined {
 }
 
 function compactionOf(given: Record<string, unknown>): Compaction | undefined {
-	const compaction: Compaction = {};
+	const compaction: Compaction = tokensOf(given);
 	if (typeof given.enabled === "boolean") compaction.enabled = given.enabled;
+	const overrides = Object.entries(record(given.modelOverrides))
+		.map(([key, value]) => [key, tokensOf(record(value))] as const)
+		.filter(([, tokens]) => Object.keys(tokens).length > 0);
+	if (overrides.length > 0) compaction.modelOverrides = Object.fromEntries(overrides);
+	return Object.keys(compaction).length === 0 ? undefined : compaction;
+}
+
+function tokensOf(given: Record<string, unknown>): ModelCompaction {
+	const tokens: ModelCompaction = {};
 	for (const field of ["reserveTokens", "keepRecentTokens"] as const) {
 		const value = given[field];
-		if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) compaction[field] = value;
+		if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) tokens[field] = value;
 	}
-	return Object.keys(compaction).length === 0 ? undefined : compaction;
+	return tokens;
+}
+
+/** `overrides` (by the Pi CLI's `provider/model`) keyed by the id of each provider of that type the session holds. */
+export function overridesFor(
+	overrides: Record<string, ModelCompaction>,
+	providers: readonly { readonly id: string; readonly type: string }[],
+): Record<string, ModelCompaction> {
+	return Object.fromEntries(
+		providers.flatMap(({ id, type }) =>
+			Object.entries(overrides)
+				.filter(([key]) => key.startsWith(`${type}/`))
+				.map(([key, value]) => [id + key.slice(type.length), value]),
+		),
+	);
 }

@@ -4,5 +4,5 @@
 	"version": "0.1.0",
 	"title": "Pi CLI config",
 	"description": "Applies your Pi CLI settings (~/.pi/agent) to Pi Roam: code mode only, queue modes, compaction and AGENTS.md.",
-	"requires": ["pi.harness"]
+	"requires": ["pi.providers", "pi.harness"]
 }

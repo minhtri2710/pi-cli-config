@@ -1,11 +1,12 @@
 // Applies the Pi CLI's config to every conversation of a session. `codemode.mode` and the context file are read at each
 // request; the queue modes and compaction once, when the session's worker starts.
-import { defineFacet, reportError } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, reportError } from "@earendil-works/pi-roam/v1";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { defineExtension, GenerationTask, hook, section } from "@earendil-works/pi-roam/v1/worker";
-import { HarnessPlugins, HarnessSettings } from "@earendil-works/pi-roam/v1/worker/harness";
+import { HarnessPlugins, HarnessSettings, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { piCliConfigPlugin } from "./plugin.ts";
 import { hiddenTools, hiddenToolsText, withoutDeclarations } from "./src/codemode-only.ts";
-import { agentDir, readContextFile, readSettings } from "./src/config.ts";
+import { agentDir, overridesFor, readContextFile, readSettings } from "./src/config.ts";
 
 /** `read`, keeping its last good value while the file can't be read (an edit under way), reported once per error. */
 function lastGood<T>(what: string, read: () => T, first: T): () => T {
@@ -24,13 +25,27 @@ function lastGood<T>(what: string, read: () => T, first: T): () => T {
 	};
 }
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
 	const dir = agentDir();
 	const settings = lastGood("settings.json", () => readSettings(dir), { codemodeOnly: false });
 	const contextFile = lastGood<string | undefined>("the context file", () => readContextFile(dir), undefined);
 
-	const { codemodeOnly: _, ...run } = settings();
-	self.contribute(HarnessSettings, run);
+	const { codemodeOnly: _, compaction, ...run } = settings();
+	const { modelOverrides, ...general } = compaction ?? {};
+	if (modelOverrides === undefined) self.contribute(HarnessSettings, { ...run, ...(compaction && { compaction }) });
+	else
+		contribute(host, piCliConfigPlugin.id("settings"), (object) => {
+			const byProvider = object.writable({});
+			object.contribute(
+				HarnessSettings,
+				object.derive([byProvider], ([now]) => ({ ...run, compaction: { ...general, modelOverrides: now } })),
+			);
+			thingHarness(object, ModelProvider, (things) => {
+				const providers = things.map(({ thing, ref }) => ({ id: thing, type: ref.info.value.providerType }));
+				byProvider.set(overridesFor(modelOverrides, providers));
+				return {};
+			});
+		});
 	self.contribute(HarnessPlugins, [
 		defineExtension({
 			name: piCliConfigPlugin.id("agent"),

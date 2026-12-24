@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { Message } from "@earendil-works/pi-roam/v1/worker";
 import { withoutDeclarations } from "../src/codemode-only.ts";
-import { agentDir, parseSettings } from "../src/config.ts";
+import { agentDir, overridesFor, parseSettings } from "../src/config.ts";
 
 it("takes only the settings it applies, and only valid values", () => {
 	assert.deepEqual(
@@ -11,14 +11,35 @@ it("takes only the settings it applies, and only valid values", () => {
 				codemode: { mode: "only" },
 				steeringMode: "one-at-a-time",
 				followUpMode: "sometimes",
-				compaction: { enabled: true, reserveTokens: 100, keepRecentTokens: -1, modelOverrides: { "a/b": {} } },
+				compaction: {
+					enabled: true,
+					reserveTokens: 100,
+					keepRecentTokens: -1,
+					modelOverrides: { "a/b": {}, "a/c": { reserveTokens: 5 } },
+				},
 				apiKey: "x",
 			}),
 		),
-		{ codemodeOnly: true, steeringMode: "one-at-a-time", compaction: { enabled: true, reserveTokens: 100 } },
+		{
+			codemodeOnly: true,
+			steeringMode: "one-at-a-time",
+			compaction: { enabled: true, reserveTokens: 100, modelOverrides: { "a/c": { reserveTokens: 5 } } },
+		},
 	);
 	assert.deepEqual(parseSettings("{}"), { codemodeOnly: false });
 	assert.throws(() => parseSettings("{"));
+});
+
+it("keys model overrides by the id of every provider of their type", () => {
+	const five = { reserveTokens: 5 };
+	assert.deepEqual(
+		overridesFor({ "a/x/y": five, "ab/z": five }, [
+			{ id: "1", type: "a" },
+			{ id: "2", type: "a" },
+			{ id: "3", type: "c" },
+		]),
+		{ "1/x/y": five, "2/x/y": five },
+	);
 });
 
 it("finds the config folder", () => {

@@ -29,7 +29,11 @@ const settings = (value: unknown) =>
 before(async () => {
 	dir = await mkdtemp(join(tmpdir(), "pi-cli-config-"));
 	process.env.PI_CODING_AGENT_DIR = dir;
-	await settings({ codemode: { mode: "only" }, steeringMode: "one-at-a-time", compaction: { reserveTokens: 1234 } });
+	await settings({
+		codemode: { mode: "only" },
+		steeringMode: "one-at-a-time",
+		compaction: { reserveTokens: 1234, modelOverrides: { "faux/faux-1": { reserveTokens: 99 } } },
+	});
 	await writeFile(join(dir, "AGENTS.md"), "Answer in Vietnamese.\n");
 	// Outside this plugin: plugins never lie inside one another.
 	fixtures = await realpath(await mkdtemp(join(tmpdir(), "pi-cli-config-fixtures-")));
@@ -95,7 +99,10 @@ it("gives the queue mode and compaction, Pi Roam's own where unset", async () =>
 	const run = (await h.host.registry(HarnessSettings, context)).value;
 	assert.equal(run?.steeringMode, "one-at-a-time");
 	assert.equal(run?.followUpMode, "all");
-	assert.deepEqual(run?.compaction, { reserveTokens: 1234 });
+	assert.equal(run?.compaction?.reserveTokens, 1234);
+	const [[key, override] = []] = Object.entries(run?.compaction?.modelOverrides ?? {});
+	assert.match(key ?? "", /^[0-9a-f-]{36}\/faux-1$/);
+	assert.deepEqual(override, { reserveTokens: 99 });
 });
 
 it("follows codemode.mode at the next request, keeping the last while the file is broken", async () => {
