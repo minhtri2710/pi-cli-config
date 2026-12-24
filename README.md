@@ -1,0 +1,33 @@
+# Pi CLI config
+
+Applies your [Pi CLI](https://pi.dev) settings to Pi Roam. It reads `~/.pi/agent` (or `PI_CODING_AGENT_DIR`) on the
+machine Pi Roam's server runs on, and never writes there.
+
+| Pi CLI | In Pi Roam | Read |
+|---|---|---|
+| `codemode.mode: "only"` | `read`, `write`, `edit`, `bash` and other tools scripts can call are no longer offered to the model; the prompt says how to call them from `codemode` | each request |
+| `AGENTS.override.md`, else `AGENTS.md`, else `CLAUDE.md` | a prompt section of every agent | each request |
+| `steeringMode`, `followUpMode` | the same queue modes | when a session's worker starts |
+| `compaction.enabled`, `reserveTokens`, `keepRecentTokens` | the same thresholds | when a session's worker starts |
+
+A setting that is absent leaves Pi Roam's own default.
+
+It applies to every session of the Pi, whoever's it is: on a shared Pi, the text of your `AGENTS.md` reaches the
+model for everyone.
+
+## Limits
+
+- `only` hides tools, as in the Pi CLI; it does not block them. A model that calls `bash` directly anyway still runs it.
+- Tools scripts can't call, such as `handoff`, stay offered.
+- Not applied: `compaction.modelOverrides` (Pi Roam names a model provider by its own id, not `claude-code`), the default
+  model, `models.json`, `mcp.json`, `auth.json`, extensions, packages and a project's `.pi/settings.json`.
+- Skills in `~/.agents/skills` need nothing: Pi Roam reads them itself.
+
+## Develop
+
+```sh
+npm install --ignore-scripts
+# types and tests come from Pi Roam's own package: link the one your Pi runs
+ln -s "<pi-roam package folder>" node_modules/@earendil-works/pi-roam
+npm run check && npm test
+```

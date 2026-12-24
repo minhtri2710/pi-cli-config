@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import type { Message } from "@earendil-works/pi-roam/v1/worker";
+import { withoutDeclarations } from "../src/codemode-only.ts";
+import { agentDir, parseSettings } from "../src/config.ts";
+
+it("takes only the settings it applies, and only valid values", () => {
+	assert.deepEqual(
+		parseSettings(
+			JSON.stringify({
+				codemode: { mode: "only" },
+				steeringMode: "one-at-a-time",
+				followUpMode: "sometimes",
+				compaction: { enabled: true, reserveTokens: 100, keepRecentTokens: -1, modelOverrides: { "a/b": {} } },
+				apiKey: "x",
+			}),
+		),
+		{ codemodeOnly: true, steeringMode: "one-at-a-time", compaction: { enabled: true, reserveTokens: 100 } },
+	);
+	assert.deepEqual(parseSettings("{}"), { codemodeOnly: false });
+	assert.throws(() => parseSettings("{"));
+});
+
+it("finds the config folder", () => {
+	assert.equal(agentDir({ PI_CODING_AGENT_DIR: "/x" }), "/x");
+	assert.match(agentDir({}), /\/\.pi\/agent$/);
+});
+
+it("drops a later message that only changed hidden tools", () => {
+	const tool = (name: string) => ({ name, description: "", parameters: {} });
+	const messages = [
+		{ role: "system", content: "base", toolsAdded: [tool("codemode"), tool("bash")], timestamp: 0 },
+		{ role: "user", content: "hi", timestamp: 1 },
+		{ role: "system", content: "", toolsRemoved: [{ name: "bash" }], timestamp: 2 },
+	] as unknown as Message[];
+	const kept = withoutDeclarations(messages, new Set(["bash"]));
+	assert.deepEqual(kept, [
+		{ role: "system", content: "base", toolsAdded: [tool("codemode")], timestamp: 0 },
+		messages[1],
+	]);
+	assert.equal(withoutDeclarations(messages, new Set(["other"])), messages);
+});

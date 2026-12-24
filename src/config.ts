@@ -1,0 +1,81 @@
+// Reads the Pi CLI's config folder. Only the fields named here leave this file: nothing else of settings.json is kept,
+// and auth.json, models.json and mcp.json (which may hold keys) are never opened.
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+export type QueueMode = "all" | "one-at-a-time";
+export type Compaction = { enabled?: boolean; reserveTokens?: number; keepRecentTokens?: number };
+export type CliSettings = {
+	readonly codemodeOnly: boolean;
+	readonly steeringMode?: QueueMode;
+	readonly followUpMode?: QueueMode;
+	readonly compaction?: Compaction;
+};
+
+const CONTEXT_FILES = ["AGENTS.override.md", "AGENTS.md", "CLAUDE.md"];
+
+/** The Pi CLI's config folder: `PI_CODING_AGENT_DIR`, else `~/.pi/agent`. */
+export function agentDir(env: NodeJS.ProcessEnv = process.env): string {
+	const given = env.PI_CODING_AGENT_DIR;
+	if (!given) return join(homedir(), ".pi", "agent");
+	return given === "~" || given.startsWith("~/") ? join(homedir(), given.slice(1)) : given;
+}
+
+/** The settings this plugin applies; a field with a value the Pi CLI would not take is left out. */
+export function parseSettings(text: string): CliSettings {
+	const root = record(JSON.parse(text));
+	const steeringMode = queueMode(root.steeringMode);
+	const followUpMode = queueMode(root.followUpMode);
+	const compaction = compactionOf(record(root.compaction));
+	return {
+		codemodeOnly: record(root.codemode).mode === "only",
+		...(steeringMode && { steeringMode }),
+		...(followUpMode && { followUpMode }),
+		...(compaction && { compaction }),
+	};
+}
+
+/** settings.json of `dir`: none of its settings when there is no such file. Throws on a file it can't read or parse. */
+export function readSettings(dir: string): CliSettings {
+	const text = readText(join(dir, "settings.json"));
+	return text === undefined ? { codemodeOnly: false } : parseSettings(text);
+}
+
+/** The text of the first context file in `dir`, if any. */
+export function readContextFile(dir: string): string | undefined {
+	for (const name of CONTEXT_FILES) {
+		const text = readText(join(dir, name));
+		if (text !== undefined) return text.trim() || undefined;
+	}
+	return undefined;
+}
+
+function readText(path: string): string | undefined {
+	try {
+		return readFileSync(path, "utf8");
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+		throw error;
+	}
+}
+
+function record(value: unknown): Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value)
+		? (value as Record<string, unknown>)
+		: {};
+}
+
+function queueMode(value: unknown): QueueMode | undefined {
+	return value === "all" || value === "one-at-a-time" ? value : undefined;
+}
+
+function compactionOf(given: Record<string, unknown>): Compaction | undefined {
+	const compaction: Compaction = {};
+	if (typeof given.enabled === "boolean") compaction.enabled = given.enabled;
+	for (const field of ["reserveTokens", "keepRecentTokens"] as const) {
+		const value = given[field];
+		if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) compaction[field] = value;
+	}
+	return Object.keys(compaction).length === 0 ? undefined : compaction;
+}
