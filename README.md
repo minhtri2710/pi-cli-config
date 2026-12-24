@@ -19,7 +19,7 @@ model for everyone.
 ## Limits
 
 - `only` hides tools, as in the Pi CLI; it does not block them. A model that calls `bash` directly anyway still runs it.
-- Tools scripts can't call, such as `handoff`, stay offered.
+- Tools scripts can't call, such as `handoff`, stay offered, and so does a one-shot subagent's `reply`.
 - `reserveTokens` counts back from the context window Pi Roam lists for the model: one larger than that window compacts at
   every turn.
 - `modelOverrides` of a compatible endpoint don't apply: Pi Roam gives them all one type, not the Pi CLI's provider name.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import type { Message } from "@earendil-works/pi-roam/v1/worker";
-import { withoutDeclarations } from "../src/codemode-only.ts";
+import type { Agent, Message } from "@earendil-works/pi-roam/v1/worker";
+import { hiddenTools, withoutDeclarations } from "../src/codemode-only.ts";
 import { agentDir, overridesFor, parseSettings } from "../src/config.ts";
 
 it("takes only the settings it applies, and only valid values", () => {
@@ -45,6 +45,15 @@ it("keys model overrides by the id of every provider of their type", () => {
 it("finds the config folder", () => {
 	assert.equal(agentDir({ PI_CODING_AGENT_DIR: "/x" }), "/x");
 	assert.match(agentDir({}), /\/\.pi\/agent$/);
+});
+
+it("keeps a one-shot subagent's reply tool offered", () => {
+	const tools = ["codemode", "bash", "reply", "handoff"].map((name) => ({ name }));
+	const agent = { tools, callable: tools.slice(0, 3) } as unknown as Pick<Agent, "tools" | "callable">;
+	assert.deepEqual(
+		hiddenTools(agent).map(({ name }) => name),
+		["bash"],
+	);
 });
 
 it("drops a later message that only changed hidden tools", () => {
