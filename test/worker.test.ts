@@ -114,3 +114,19 @@ it("follows codemode.mode at the next request, keeping the last while the file i
 	await settings({ codemode: { mode: "only" } });
 	assert.ok(!(await request()).includes("echo"));
 });
+
+it("hides tools in a request only when its prompt says so, though the mode changed in between", async () => {
+	const world = globalThis as { between?: () => Promise<void> };
+	const change = async (from: string, to: string) => {
+		await settings({ codemode: { mode: from } });
+		world.between = () => settings({ codemode: { mode: to } });
+		try {
+			const names = await request();
+			return { hidden: !names.includes("echo"), told: h.sections().has("codemode_only") };
+		} finally {
+			delete world.between;
+		}
+	};
+	assert.deepEqual(await change("on", "only"), { hidden: false, told: false });
+	assert.deepEqual(await change("only", "on"), { hidden: true, told: true });
+});
