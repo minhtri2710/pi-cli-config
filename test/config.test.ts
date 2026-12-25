@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { it } from "node:test";
 import type { Agent, Message } from "@earendil-works/pi-roam/v1/worker";
 import { hiddenTools, withoutDeclarations } from "../src/codemode-only.ts";
-import { agentDir, overridesFor, parseSettings } from "../src/config.ts";
+import { agentDir, overridesFor, parseSettings, readContextFile } from "../src/config.ts";
 
 it("takes only the settings it applies, and only valid values", () => {
 	assert.deepEqual(
@@ -45,6 +48,16 @@ it("keys model overrides by the id of every provider of their type", () => {
 it("finds the config folder", () => {
 	assert.equal(agentDir({ PI_CODING_AGENT_DIR: "/x" }), "/x");
 	assert.match(agentDir({}), /\/\.pi\/agent$/);
+});
+
+it("takes the first context file, passing over a folder of that name", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "pi-cli-config-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	assert.equal(readContextFile(dir), undefined);
+	await mkdir(join(dir, "AGENTS.override.md"));
+	await writeFile(join(dir, "AGENTS.md"), "Be brief.\n");
+	await writeFile(join(dir, "CLAUDE.md"), "Not this.\n");
+	assert.deepEqual(readContextFile(dir), { path: join(dir, "AGENTS.md"), text: "Be brief." });
 });
 
 it("keeps a one-shot subagent's reply tool offered", () => {

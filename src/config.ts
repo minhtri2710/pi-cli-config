@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { Found } from "../contract.ts";
 
 export type QueueMode = "all" | "one-at-a-time";
 export type ModelCompaction = { reserveTokens?: number; keepRecentTokens?: number };
@@ -14,7 +15,7 @@ export type CliSettings = {
 	readonly compaction?: Compaction;
 };
 
-const CONTEXT_FILES = ["AGENTS.override.md", "AGENTS.md", "CLAUDE.md"];
+const CONTEXT_FILES = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"];
 
 /** The Pi CLI's config folder: `PI_CODING_AGENT_DIR`, else `~/.pi/agent`. */
 export function agentDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -43,20 +44,38 @@ export function readSettings(dir: string): CliSettings {
 	return text === undefined ? { codemodeOnly: false } : parseSettings(text);
 }
 
-/** The text of the first context file in `dir`, if any. */
-export function readContextFile(dir: string): string | undefined {
+/** The first context file in `dir`, if any, unless it is empty. */
+export function readContextFile(dir: string): { path: string; text: string } | undefined {
 	for (const name of CONTEXT_FILES) {
-		const text = readText(join(dir, name));
-		if (text !== undefined) return text.trim() || undefined;
+		const path = join(dir, name);
+		const text = readText(path)?.trim();
+		if (text !== undefined) return text ? { path, text } : undefined;
 	}
 	return undefined;
+}
+
+/** What the files of `dir` say now, for Settings. */
+export function findConfig(dir: string): Found {
+	const agentsFile = readContextFile(dir)?.path;
+	const found = { settingsFile: join(dir, "settings.json"), ...(agentsFile !== undefined && { agentsFile }) };
+	let settings: CliSettings;
+	try {
+		settings = readSettings(dir);
+	} catch {
+		return found;
+	}
+	const { compaction, ...run } = settings;
+	const { modelOverrides = {}, ...general } = compaction ?? {};
+	const byModel = Object.entries(modelOverrides).map(([model, tokens]) => ({ model, ...tokens }));
+	return { ...found, settings: { ...run, ...(Object.keys(general).length > 0 && { compaction: general }), byModel } };
 }
 
 function readText(path: string): string | undefined {
 	try {
 		return readFileSync(path, "utf8");
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+		const { code } = error as NodeJS.ErrnoException;
+		if (code === "ENOENT" || code === "EISDIR") return undefined;
 		throw error;
 	}
 }

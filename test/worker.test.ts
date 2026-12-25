@@ -5,16 +5,31 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type PiRoamPrincipal,
+	until,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import {
+	owner,
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
 	type TestServer,
 	testHarness,
 	testServer,
+	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxToolCall, type Message } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessSettings } from "@earendil-works/pi-roam/v1/worker/harness";
+import { CliConfig, type Found, type Switches } from "../contract.ts";
+
+type Edit = {
+	found(args: object, ctx: Ctx<PiRoamPrincipal>): Promise<Found>;
+	set(args: Partial<Switches>, ctx: Ctx<PiRoamPrincipal>): Promise<unknown>;
+};
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const FIXTURE = fileURLToPath(new URL("./fixtures/direct-tool", import.meta.url));
@@ -59,6 +74,21 @@ function declared(messages: readonly Message[]): string[] {
 		for (const { name } of message.toolsRemoved ?? []) names.delete(name);
 	}
 	return [...names];
+}
+
+/** Runs `run` on the seeded thing as the machine's owner. */
+async function asOwner<T>(run: (edit: Edit, ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
+	return server.host.root(
+		async (ctx) => {
+			const workspace = await (await ctx.get(Things, {})).pi({}, ctx);
+			const one = await ctx.get(OneThing, { kind: CliConfig.name });
+			const thing = await until(one.thing, (id) => id !== "", within("thing", ctx));
+			const ref = await ctx.get(CliConfig.contract, { workspace, thing: thing as never });
+			return run(withTicks(ref, "edit") as unknown as Edit, ctx);
+		},
+		context,
+		{ principal: await owner(server, context) },
+	);
 }
 
 async function request(): Promise<string[]> {
@@ -113,4 +143,31 @@ it("follows codemode.mode at the next request, keeping the last while the file i
 	assert.ok((await request()).includes("echo"));
 	await settings({ codemode: { mode: "only" } });
 	assert.ok(!(await request()).includes("echo"));
+});
+
+it("tells Settings what the files say", async () => {
+	const found = await asOwner((edit, ctx) => edit.found({}, ctx));
+	assert.equal(found.agentsFile, join(dir, "AGENTS.md"));
+	assert.deepEqual(found.settings, { codemodeOnly: true, byModel: [] });
+	await settings("{");
+	assert.equal((await asOwner((edit, ctx) => edit.found({}, ctx))).settings, undefined);
+	await settings({ codemode: { mode: "only" } });
+});
+
+it("leaves each part switched off to Pi Roam, in the running session", async () => {
+	const run = await h.host.registry(HarnessSettings, context);
+	const set = (change: Partial<Switches>) => asOwner((edit, ctx) => edit.set(change, ctx));
+	await set({ queueModes: false });
+	await until(run, (now) => now?.steeringMode === "all", within("queue modes", context));
+	assert.equal(run.value?.compaction?.reserveTokens, 1234);
+	await set({ compaction: false, codeMode: false, agentsFile: false });
+	await until(run, (now) => now?.compaction === undefined, within("compaction", context));
+	assert.ok((await request()).includes("echo"));
+	assert.equal(h.sections().get("pi_cli_instructions"), undefined);
+	assert.equal(h.sections().get("codemode_only"), undefined);
+	await set({ queueModes: true, compaction: true, codeMode: true, agentsFile: true });
+	await until(run, (now) => now?.compaction?.reserveTokens === 1234, within("compaction", context));
+	assert.equal(run.value?.steeringMode, "one-at-a-time");
+	assert.ok(!(await request()).includes("echo"));
+	assert.match(h.sections().get("pi_cli_instructions") ?? "", /Answer in Vietnamese\./);
 });
