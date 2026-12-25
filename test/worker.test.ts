@@ -130,3 +130,22 @@ it("hides tools in a request only when its prompt says so, though the mode chang
 	assert.deepEqual(await change("on", "only"), { hidden: false, told: false });
 	assert.deepEqual(await change("only", "on"), { hidden: true, told: true });
 });
+
+it("applies the queue mode and compaction once settings.json, broken at the worker's start, is whole", async () => {
+	await settings("{");
+	await h.restart(context);
+	await h.harness(context);
+	const run = await h.host.registry(HarnessSettings, context);
+	assert.equal(run.value?.steeringMode, "all");
+	await settings({
+		steeringMode: "one-at-a-time",
+		compaction: { reserveTokens: 1234, modelOverrides: { "faux/faux-1": { reserveTokens: 99 } } },
+	});
+	await request();
+	assert.equal(run.value?.steeringMode, "one-at-a-time");
+	assert.equal(run.value?.compaction?.reserveTokens, 1234);
+	assert.deepEqual(Object.values(run.value?.compaction?.modelOverrides ?? {}), [{ reserveTokens: 99 }]);
+	await settings({ steeringMode: "all" });
+	await request();
+	assert.equal(run.value?.steeringMode, "one-at-a-time");
+});
