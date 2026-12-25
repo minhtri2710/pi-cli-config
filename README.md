@@ -31,6 +31,7 @@ model for everyone.
 ```sh
 npm install --ignore-scripts
 # types and tests come from Pi Roam's own package: link the one your Pi runs
-ln -s "<pi-roam package folder>" node_modules/@earendil-works/pi-roam
+mkdir -p node_modules/@earendil-works
+ln -sfn "<pi-roam package folder>" node_modules/@earendil-works/pi-roam
 npm run check && npm test
 ```
