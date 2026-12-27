@@ -91,15 +91,8 @@ export default defineFacet((host) => {
 				],
 				hooks: [
 					hook(GenerationTask, {
-						beforeRequest: async ({ messages }, api, context) => {
-							// As the prompt of this request says: the file or the switch may have changed since it was rendered.
-							const told = messages.findLast(
-								(sent) => sent.role === "system" && "codemode_only" in (sent.sections ?? {}),
-							);
-							if (told?.role !== "system" || !told.sections?.codemode_only) return undefined;
-							const hidden = new Set(hiddenTools(await api.agent(context)).map(({ name }) => name));
-							return { messages: withoutDeclarations(messages, hidden) };
-						},
+						// As the prompt of each point says: the file or the switch may have changed since it was rendered.
+						beforeRequest: ({ messages }) => ({ messages: withoutDeclarations(messages) }),
 					}),
 				],
 			};

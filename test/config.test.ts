@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import type { Agent, Message } from "@earendil-works/pi-roam/v1/worker";
-import { hiddenTools, withoutDeclarations } from "../src/codemode-only.ts";
+import { hiddenTools, hiddenToolsText, withoutDeclarations } from "../src/codemode-only.ts";
 import { agentDir, overridesFor, parseSettings, readContextFile } from "../src/config.ts";
 
 it("takes only the settings it applies, and only valid values", () => {
@@ -71,15 +72,40 @@ it("keeps a one-shot subagent's reply tool offered", () => {
 
 it("drops a later message that only changed hidden tools", () => {
 	const tool = (name: string) => ({ name, description: "", parameters: {} });
+	const sections = { codemode_only: hiddenToolsText([tool("bash")] as never) };
 	const messages = [
-		{ role: "system", content: "base", toolsAdded: [tool("codemode"), tool("bash")], timestamp: 0 },
+		{ role: "system", content: "base", sections, toolsAdded: [tool("codemode"), tool("bash")], timestamp: 0 },
 		{ role: "user", content: "hi", timestamp: 1 },
 		{ role: "system", content: "", toolsRemoved: [{ name: "bash" }], timestamp: 2 },
 	] as unknown as Message[];
-	const kept = withoutDeclarations(messages, new Set(["bash"]));
+	const kept = withoutDeclarations(messages);
 	assert.deepEqual(kept, [
-		{ role: "system", content: "base", toolsAdded: [tool("codemode")], timestamp: 0 },
+		{ role: "system", content: "base", sections, toolsAdded: [tool("codemode")], timestamp: 0 },
 		messages[1],
 	]);
-	assert.equal(withoutDeclarations(messages, new Set(["other"])), messages);
+	const unlisted = messages.map((message) => (message.role === "system" ? { ...message, sections: {} } : message));
+	assert.equal(withoutDeclarations(unlisted), unlisted);
+});
+
+it("declares an offered tool anew when its definition changes", () => {
+	const tool = (description: string) => ({ name: "handoff", description, parameters: {} });
+	const sections = { codemode_only: hiddenToolsText([{ ...tool(""), name: "bash" }] as never) };
+	const messages = [
+		{ role: "system", content: "", sections, toolsAdded: [tool("old")], timestamp: 0 },
+		{ role: "system", content: "", toolsAdded: [tool("new")], toolsRemoved: [{ name: "handoff" }], timestamp: 1 },
+	] as unknown as Message[];
+	assert.deepEqual(withoutDeclarations(messages), messages);
+});
+
+it("does not wait for a pipe in place of a file", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "pi-cli-config-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	for (const name of ["AGENTS.md", "settings.json"]) spawnSync("mkfifo", [join(dir, name)]);
+	// In a process of its own: a read that waits stops the whole process.
+	const code = `import(${JSON.stringify(new URL("../src/config.ts", import.meta.url).href)}).then((m) => console.log(JSON.stringify(m.findConfig(process.argv[1]))))`;
+	const { stdout } = spawnSync(process.execPath, ["-e", code, dir], { encoding: "utf8", timeout: 10_000 });
+	assert.deepEqual(JSON.parse(stdout || "null"), {
+		settingsFile: join(dir, "settings.json"),
+		unreadAgentsFile: join(dir, "AGENTS.md"),
+	});
 });

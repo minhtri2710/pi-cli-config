@@ -1,6 +1,6 @@
 // Reads the Pi CLI's config folder. Only the fields named here leave this file: nothing else of settings.json is kept,
 // and auth.json, models.json and mcp.json (which may hold keys) are never opened.
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Found } from "../contract.ts";
@@ -77,6 +77,8 @@ export function findConfig(dir: string): Found {
 
 function readText(path: string): string | undefined {
 	try {
+		// Reading a pipe would wait for a writer, and everything else with it.
+		if (statSync(path).isFIFO()) throw new Error(`${path} is a pipe`);
 		return readFileSync(path, "utf8");
 	} catch (error) {
 		const { code } = error as NodeJS.ErrnoException;

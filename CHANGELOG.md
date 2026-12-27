@@ -12,7 +12,11 @@
   were not applied until its next start; now they are from the first request that finds the file whole.
 - Fixed: with a context file that can't be read, the settings page showed none of the values. Now it names that file and
   shows the rest.
-- Needs Pi Roam 1.11: code mode only reads the agent in a hook, which 1.10 can't.
+- Fixed: a pipe in place of `settings.json` or a context file stopped the server or a session's worker. Now it counts as a
+  file that can't be read.
+- Fixed: with code mode only, a tool that went away, or a change of mode, changed what earlier requests had sent, so the
+  model provider's prompt cache was lost. Now only the change is sent.
+- Needs Pi Roam 1.11.
 
 ## [0.1.0]
 
