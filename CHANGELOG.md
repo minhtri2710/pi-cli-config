@@ -10,6 +10,8 @@
   saying how to call them.
 - Fixed: with a `settings.json` that could not be read when a session's worker started, the queue modes and compaction
   were not applied until its next start; now they are from the first request that finds the file whole.
+- Fixed: with a context file that can't be read, the settings page showed none of the values. Now it names that file and
+  shows the rest.
 - Needs Pi Roam 1.11: code mode only reads the agent in a hook, which 1.10 can't.
 
 ## [0.1.0]

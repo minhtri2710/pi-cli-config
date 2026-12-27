@@ -38,6 +38,7 @@ export function Settings({ held, readOnly }: ThingSettingsProps<typeof CliConfig
 
 	const describe = (part: keyof Switches): string => {
 		if (found === undefined) return error === undefined ? t("reading") : "";
+		if (part === "agentsFile" && found.unreadAgentsFile !== undefined) return t("unreadFile", found.unreadAgentsFile);
 		if (part === "agentsFile") return found.agentsFile ?? t("noFile");
 		if (found.settings === undefined) return t("unreadable");
 		return valuesOf(part, found.settings) || t("unset");

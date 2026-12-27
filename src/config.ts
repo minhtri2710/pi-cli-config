@@ -56,8 +56,13 @@ export function readContextFile(dir: string): { path: string; text: string } | u
 
 /** What the files of `dir` say now, for Settings. */
 export function findConfig(dir: string): Found {
-	const agentsFile = readContextFile(dir)?.path;
-	const found = { settingsFile: join(dir, "settings.json"), ...(agentsFile !== undefined && { agentsFile }) };
+	const found: Found = { settingsFile: join(dir, "settings.json") };
+	try {
+		const agentsFile = readContextFile(dir)?.path;
+		if (agentsFile !== undefined) found.agentsFile = agentsFile;
+	} catch (error) {
+		found.unreadAgentsFile = (error as { path: string }).path;
+	}
 	let settings: CliSettings;
 	try {
 		settings = readSettings(dir);
@@ -76,7 +81,7 @@ function readText(path: string): string | undefined {
 	} catch (error) {
 		const { code } = error as NodeJS.ErrnoException;
 		if (code === "ENOENT" || code === "EISDIR") return undefined;
-		throw error;
+		throw Object.assign(error as Error, { path });
 	}
 }
 

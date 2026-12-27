@@ -1,6 +1,6 @@
 // The plugin in a real session worker, against a config folder the test writes.
 import assert from "node:assert/strict";
-import { cp, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
@@ -152,6 +152,22 @@ it("tells Settings what the files say", async () => {
 	await settings("{");
 	assert.equal((await asOwner((edit, ctx) => edit.found({}, ctx))).settings, undefined);
 	await settings({ codemode: { mode: "only" } });
+});
+
+it("tells Settings which context file can't be read, and the rest", async () => {
+	await settings({ codemode: { mode: "only" } });
+	const override = join(dir, "AGENTS.override.md");
+	await writeFile(override, "Not for you.\n");
+	await chmod(override, 0o000);
+	try {
+		const found = await asOwner((edit, ctx) => edit.found({}, ctx));
+		assert.equal(found.unreadAgentsFile, override);
+		assert.equal(found.agentsFile, undefined);
+		assert.deepEqual(found.settings, { codemodeOnly: true, byModel: [] });
+	} finally {
+		await rm(override);
+	}
+	assert.equal((await asOwner((edit, ctx) => edit.found({}, ctx))).unreadAgentsFile, undefined);
 });
 
 it("leaves each part switched off to Pi Roam, in the running session", async () => {

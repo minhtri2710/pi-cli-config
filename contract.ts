@@ -18,6 +18,8 @@ const Tokens = { reserveTokens: opt(int()), keepRecentTokens: opt(int()) };
 export const Found = obj({
 	/** The full path of the context file. */
 	agentsFile: opt(str()),
+	/** The full path of the context file that can't be read. */
+	unreadAgentsFile: opt(str()),
 	settingsFile: str(),
 	/** Absent when settings.json can't be read. */
 	settings: opt(
