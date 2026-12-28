@@ -1,6 +1,10 @@
 {
 	"name": "beowulf-pi-cli-config",
 	"version": "0.1.0",
+	"description": "Applies your Pi CLI settings (~/.pi/agent) to Pi Roam: code mode only, queue modes, compaction and AGENTS.md.",
+	"keywords": [
+		"pi-roam-plugin"
+	],
 	"type": "module",
 	"engines": {
 		"node": ">=26.15.1"
