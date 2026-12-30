@@ -5,10 +5,12 @@ import { contribute, defineFacet, reportError, withTicks } from "@earendil-works
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { defineExtension, GenerationTask, hook, section } from "@earendil-works/pi-roam/v1/worker";
 import { againWhen, HarnessPlugins, HarnessSettings, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
-import { CliConfig, type Switches } from "./contract.ts";
+import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
+import { CliConfig, CliProvider, type Switches } from "./contract.ts";
 import { piCliConfigPlugin } from "./plugin.ts";
 import { hiddenTools, hiddenToolsText, withoutDeclarations } from "./src/codemode-only.ts";
 import { agentDir, type CliSettings, overridesFor, readContextFile, readSettings } from "./src/config.ts";
+import { cliProvider } from "./src/requests.ts";
 
 /** `read`, keeping its last good value while the file can't be read (an edit under way), reported once per error. */
 function lastGood<T>(what: string, read: () => T, first: T): () => T {
@@ -27,7 +29,9 @@ function lastGood<T>(what: string, read: () => T, first: T): () => T {
 	};
 }
 
-export default defineFacet((host) => {
+export default defineFacet((host, facet) => {
+	thingHarness(facet, CliProvider);
+	facet.contribute(ModelProviderCode, [{ kind: CliProvider.name, load: async () => cliProvider() }]);
 	const dir = agentDir();
 	const settings = lastGood<CliSettings | undefined>("settings.json", () => readSettings(dir), undefined);
 	const contextFile = lastGood("the context file", () => readContextFile(dir), undefined);

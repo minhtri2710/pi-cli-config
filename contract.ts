@@ -1,6 +1,7 @@
-// The plugin's one thing in Pi: which parts of the Pi CLI's config apply, and what they are now. The values stay in the
-// Pi CLI's files.
-import { arr, bool, int, method, obj, oneOf, opt, type Static, str, viewer } from "@earendil-works/pi-roam/v1";
+// The plugin's things in Pi: which parts of the Pi CLI's config apply and what they are now, and a model provider per
+// entry of its models.json. The values stay in the Pi CLI's files.
+import { arr, bool, int, method, nul, obj, oneOf, opt, type Static, str, viewer } from "@earendil-works/pi-roam/v1";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { messages } from "./messages.ts";
 import { piCliConfigPlugin } from "./plugin.ts";
 
@@ -34,7 +35,23 @@ export const Found = obj({
 });
 export type Found = Static<typeof Found>;
 
-export const CliConfig = piCliConfigPlugin.thing("settings", {
+/**
+ * What became of an entry of models.json: `used`; `kept` (now invalid, its last good form in use); `invalid`;
+ * `noKey`; `sameAddress` (a model provider in Pi has its address: that one stays, none is made); `unchecked` (a model
+ * provider's address can't be read to compare); `notMade` (Pi refused it, such as by its policy). `detail`: what is wrong with it, or the other provider's name.
+ */
+export const EntryStatus = obj({
+	name: str(),
+	state: oneOf("used", "kept", "invalid", "noKey", "sameAddress", "unchecked", "notMade"),
+	detail: str(),
+});
+export type EntryStatus = Static<typeof EntryStatus>;
+
+/** The models of models.json: whether they are used, the file, whether it can't be read now, and its entries. */
+export const Models = obj({ on: bool(), file: str(), unread: bool(), entries: arr(EntryStatus) });
+export type Models = Static<typeof Models>;
+
+const CliConfigV1 = piCliConfigPlugin.thing("settings", {
 	version: 1,
 	seed: { name: "Pi CLI config", input: {} },
 	input: obj({}),
@@ -51,4 +68,23 @@ export const CliConfig = piCliConfigPlugin.thing("settings", {
 		// No rung: Admin's, since it changes every session's agents.
 		edit: { label: messages.message("tickEdit"), gives: ["read", "set"] },
 	},
+});
+
+/** Version 2: the models of models.json. */
+export const CliConfig = CliConfigV1.evolve((e) =>
+	e
+		.addState("models", Models)
+		// Whether the caller is an owner of this Pi: only they switch the models and keys.
+		.addState("owner", bool())
+		.addMethod("setModels", obj({ on: bool() }), nul())
+		.changeTick("read", { gives: ["switches", "found", "models", "owner"] })
+		.changeTick("edit", { gives: ["read", "set", "setModels"] }),
+);
+
+/** An entry of models.json as a model provider: made and removed by this plugin only. */
+export const CliProvider = piCliConfigPlugin.thing("provider", {
+	implements: ModelProvider,
+	version: 2,
+	ticks: {},
+	input: obj({}),
 });

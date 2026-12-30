@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Makes the entries of the Pi CLI's `models.json` usable as model providers, following edits. Off until switched on in
+  Settings; on a shared Pi, everyone can then use them.
 - Applies `compaction.modelOverrides`.
 - Settings has "Pi CLI config": what applies now, and a switch each for the context file, code mode only, the queue modes and compaction.
 - The context file comes with its path.

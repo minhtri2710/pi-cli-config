@@ -1,4 +1,5 @@
 // What a request sends stays the start of the next one's, whatever becomes of the hidden tools.
+import "./isolated.ts";
 import assert from "node:assert/strict";
 import { cp, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,25 +7,30 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { TEST_MODEL_PROVIDER, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { TEST_MODEL_PROVIDER, type TestHarness, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, type Message } from "@earendil-works/pi-roam/v1/worker";
+import { AGENT_DIR } from "./isolated.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const FIXTURE = fileURLToPath(new URL("./fixtures/changing-tools", import.meta.url));
 
 it("keeps what was sent while hidden tools go, come back, are offered and hidden again, also over a restart", async (t) => {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-cli-config-")));
-	t.after(() => rm(dir, { recursive: true, force: true }));
 	const changing = join(dir, "changing-tools");
 	await cp(FIXTURE, changing, { recursive: true });
 	process.env.PI_CODING_AGENT_DIR = dir;
-	t.after(() => delete process.env.PI_CODING_AGENT_DIR);
 	const settings = (mode: string) => writeFile(join(dir, "settings.json"), JSON.stringify({ codemode: { mode } }));
 	await settings("only");
 	const server = await testServer({ plugins: [ROOT, changing, TEST_MODEL_PROVIDER] }, context);
-	t.after(() => server.close(context));
-	const h = await testHarness(server, { plugins: [ROOT, changing] }, context);
-	t.after(() => h.close(context));
+	let h: TestHarness | undefined;
+	// In this order: the folder is another only once nothing runs that could look it up again.
+	t.after(async () => {
+		await h?.close(context);
+		await server.close(context);
+		process.env.PI_CODING_AGENT_DIR = AGENT_DIR;
+		await rm(dir, { recursive: true, force: true });
+	});
+	h = await testHarness(server, { plugins: [ROOT, changing] }, context);
 
 	let before: string[] = [];
 	/** One request: the tools it declares and those its prompt lists for scripts. */

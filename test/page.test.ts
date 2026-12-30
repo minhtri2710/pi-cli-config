@@ -1,5 +1,7 @@
 // The settings page in a real browser, against a config folder the test writes. Needs CHROMIUM_BIN; screenshots go to
 // PI_ROAM_SHOTS.
+
+import "./isolated.ts";
 import assert from "node:assert/strict";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,6 +12,7 @@ import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1
 import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { DESKTOP, openPage, owner, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
 import { CliConfig } from "../contract.ts";
+import { AGENT_DIR } from "./isolated.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const skip = process.env.CHROMIUM_BIN === undefined ? "needs CHROMIUM_BIN" : false;
@@ -18,7 +21,7 @@ it("shows which context file can't be read, and the rest of the page", { skip },
 	const dir = await mkdtemp(join(tmpdir(), "pi-cli-config-"));
 	process.env.PI_CODING_AGENT_DIR = dir;
 	t.after(async () => {
-		delete process.env.PI_CODING_AGENT_DIR;
+		process.env.PI_CODING_AGENT_DIR = AGENT_DIR;
 		await rm(dir, { recursive: true, force: true });
 	});
 	await writeFile(join(dir, "settings.json"), JSON.stringify({ codemode: { mode: "only" }, steeringMode: "all" }));
@@ -49,5 +52,42 @@ it("shows which context file can't be read, and the rest of the page", { skip },
 		assert.deepEqual(browser.errors, []);
 	} finally {
 		await page.close(context);
+	}
+});
+
+it("shows what became of each entry of models.json, and no key", { skip }, async () => {
+	const file = join(AGENT_DIR, "models.json");
+	const entry = {
+		baseUrl: "http://127.0.0.1:9/v1",
+		api: "openai-completions",
+		apiKey: "sk-fake",
+		models: [{ id: "m" }],
+	};
+	const { apiKey: _, ...open } = entry;
+	await writeFile(file, JSON.stringify({ providers: { mine: entry, open, wrong: { ...entry, api: "sk-fake" } } }));
+	const page = await openPage({ plugins: [ROOT], as: owner, viewport: { ...PHONE, width: 390 } }, context);
+	try {
+		const { browser, server } = page;
+		const [pi, thing] = await server.host.root(async (ctx) => {
+			const one = await ctx.get(OneThing, { kind: CliConfig.name });
+			return [await (await ctx.get(Things, {})).pi({}, ctx), await until(one.thing, (id) => id !== "", ctx)];
+		}, context);
+		await page.open(`/w/${pi}/t/${thing}/settings`);
+		await browser.wait('document.body.innerText.includes("Use the models of models.json")');
+		assert.ok(!(await browser.text("body")).includes("In use."), "off at first");
+		await browser.evaluate(
+			`[...document.querySelectorAll('[role="switch"], input[type="checkbox"]')].find((one) => (one.closest("label") ?? one.parentElement.parentElement).innerText.includes("models.json")).click()`,
+		);
+		await browser.wait('document.body.innerText.includes("In use.")');
+		const text = await browser.text("body");
+		await browser.screenshot(join(SHOTS, "models-390.png"));
+		assert.ok(text.includes("Not used: it has no key in models.json."), text);
+		assert.ok(text.includes("Not used, invalid:"), text);
+		assert.ok(!(await browser.evaluate<string>("document.documentElement.outerHTML")).includes("sk-fake"));
+		assert.ok(await browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), "no sideways scroll");
+		assert.deepEqual(browser.errors, []);
+	} finally {
+		await page.close(context);
+		await rm(file);
 	}
 });

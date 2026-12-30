@@ -1,4 +1,5 @@
 // The plugin in a real session worker, against a config folder the test writes.
+import "./isolated.ts";
 import assert from "node:assert/strict";
 import { chmod, cp, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -25,6 +26,7 @@ import {
 import { fauxAssistantMessage, fauxToolCall, type Message } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { CliConfig, type Found, type Switches } from "../contract.ts";
+import { AGENT_DIR } from "./isolated.ts";
 
 type Edit = {
 	found(args: object, ctx: Ctx<PiRoamPrincipal>): Promise<Found>;
@@ -60,7 +62,7 @@ before(async () => {
 after(async () => {
 	await h?.close(context);
 	await server?.close(context);
-	delete process.env.PI_CODING_AGENT_DIR;
+	process.env.PI_CODING_AGENT_DIR = AGENT_DIR;
 	await rm(dir, { recursive: true, force: true });
 	await rm(fixtures, { recursive: true, force: true });
 });

@@ -9,12 +9,13 @@ import {
 	type ThingSettingsProps,
 	useAction,
 	useMessages,
+	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
-import type { CliConfig, Found, Switches } from "../contract.ts";
+import type { CliConfig, EntryStatus, Found, Switches } from "../contract.ts";
 import { messages } from "../messages.ts";
 
-export const SETTINGS_READ = ["switches"] as const;
+export const SETTINGS_READ = ["switches", "models", "owner"] as const;
 
 const PARTS = ["agentsFile", "codeMode", "queueModes", "compaction"] as const;
 
@@ -43,6 +44,11 @@ export function Settings({ held, readOnly }: ThingSettingsProps<typeof CliConfig
 		if (found.settings === undefined) return t("unreadable");
 		return valuesOf(part, found.settings) || t("unset");
 	};
+	const { models } = held.data;
+	const { owner } = held.data;
+	const setModels = readOnly || !owner ? undefined : held.can.edit?.setModels;
+	const became = ({ state, detail }: EntryStatus): string =>
+		state === "used" || state === "noKey" || state === "notMade" ? t(state) : t(state, detail);
 	const byModel = found?.settings?.byModel ?? [];
 	return (
 		<>
@@ -72,6 +78,22 @@ export function Settings({ held, readOnly }: ThingSettingsProps<typeof CliConfig
 					</RowList>
 				</>
 			)}
+			<RowHeading>{t("models")}</RowHeading>
+			<RowList>
+				<SwitchRow
+					checked={models.on}
+					description={models.on && models.unread ? t("modelsUnread") : undefined}
+					disabled={saving.pending}
+					label={t("useModels")}
+					onChange={setModels && ((on) => saving.run((ctx) => setModels({ on }, ctx)))}
+				/>
+				<TextRow empty="" text={models.file} whole />
+				{models.entries.map((entry) => (
+					<ValueRow description={became(entry)} key={entry.name} label={entry.name} />
+				))}
+			</RowList>
+			<RowNote>{t("useModelsNote")}</RowNote>
+			{owner ? null : <RowNote>{t("ownersOnly")}</RowNote>}
 			{found === undefined ? null : (
 				<>
 					<RowHeading>{t("source")}</RowHeading>

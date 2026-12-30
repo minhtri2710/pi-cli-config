@@ -1,5 +1,6 @@
-// Reads the Pi CLI's config folder. Only the fields named here leave this file: nothing else of settings.json is kept,
-// and auth.json, models.json and mcp.json (which may hold keys) are never opened.
+// Reads the Pi CLI's settings and context file. Only the fields named here leave this file: nothing else of
+// settings.json is kept. models.json, which may hold keys, is read by `keeper.ts` alone; auth.json and mcp.json are
+// never opened.
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -75,7 +76,8 @@ export function findConfig(dir: string): Found {
 	return { ...found, settings: { ...run, ...(Object.keys(general).length > 0 && { compaction: general }), byModel } };
 }
 
-function readText(path: string): string | undefined {
+/** The text of the file at `path`, if there is one. Throws on one it can't read, a pipe too. */
+export function readText(path: string): string | undefined {
 	try {
 		// Reading a pipe would wait for a writer, and everything else with it.
 		if (statSync(path).isFIFO()) throw new Error(`${path} is a pipe`);
