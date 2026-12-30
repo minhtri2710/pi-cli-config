@@ -201,7 +201,8 @@ afterEach(async () => {
 
 it("adds nothing until it is switched on, then each entry; follows edits; takes all away when switched off", async () => {
 	await save({ mine: entry() });
-	assert.deepEqual(await shown("the settings", () => true), { on: false, file: FILE, unread: false, entries: [] });
+	const { on, file, entries } = await shown("the settings", () => true);
+	assert.deepEqual({ on, file, entries }, { on: false, file: FILE, entries: [] });
 	assert.deepEqual(await providers(), {});
 	await turn(true);
 	const { mine } = await providers();

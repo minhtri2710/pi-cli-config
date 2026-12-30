@@ -11,6 +11,7 @@ machine Pi Roam's server runs on, and never writes there.
 | `compaction.enabled`, `reserveTokens`, `keepRecentTokens` | the same thresholds | when a session's worker starts |
 | `compaction.modelOverrides` | the same thresholds for that model, of every model provider whose type is the key's first part (`claude-code/…`, `anthropic/…`) | when a session's worker starts |
 | `models.json`, once switched on | a model provider for each entry | within about a second of an edit |
+| API keys of `auth.json`, once switched on | the key of an entry of `models.json` without its own | each request |
 
 A setting that is absent leaves Pi Roam's own default. When `settings.json` can't be read as a session's worker starts,
 its queue modes and compaction apply from the first request at which it can.
@@ -61,9 +62,27 @@ key commands. A switch stays on when the owner who set it is no longer an owner.
 - **A file that is missing or half written** changes nothing: what was read last stays in use. An entry that became
   invalid stays in use in its last good form. After a restart it has no models until it is valid again. The page names
   each such entry and the place of what is wrong, never its values or a name it doesn't know.
-- **Not used**: an entry without a key; one with an `api` other than
+- **Not used**: an entry without a key (see below for `auth.json`); one with an `api` other than
   `openai-completions`, `openai-responses`, `anthropic-messages`, `google-generative-ai` or `mistral-conversations`;
   `$NAME` or `!command` in a single model's `headers`.
+
+## API keys of auth.json
+
+Off at first, with a switch of its own, for an owner of the Pi only. It goes off with the models of `models.json`, and
+stays off until switched on again. An entry of `models.json` without an `apiKey` then uses the API key that
+`auth.json` has under the same name; an entry's own key comes first. The file is read again for each request that needs
+a key, and the plugin keeps the key nowhere.
+
+**On a shared Pi, these keys serve everyone too**, like those of `models.json`.
+
+- **OAuth logins** are not used: their tokens are not sent, refreshed or written. With this switched on, the page names
+  them, for you to sign in to in Pi Roam. Everyone who can see the page sees these names.
+- **Changing a key and its address**: both files are read for each request, so once both are saved they are used together.
+  Save `auth.json` first and the address in `models.json` later, and requests in between send the new key to the old
+  address; the other way round, the old key goes to the new address. Switch this off while you change both. While
+  `models.json` is broken, a key that changed since is not sent.
+- While `auth.json` can't be read, requests that need it fail, and work again once it is whole.
+- An API key for a built-in provider without an entry in `models.json` is not used: sign in to that provider in Pi Roam.
 
 ## Limits
 
@@ -72,7 +91,7 @@ key commands. A switch stays on when the owner who set it is no longer an owner.
 - `reserveTokens` counts back from the context window Pi Roam lists for the model: one larger than that window compacts at
   every turn.
 - `modelOverrides` of a compatible endpoint don't apply: Pi Roam gives them all one type, not the Pi CLI's provider name.
-- Not applied: the default model, `mcp.json`, `auth.json`, extensions, packages and a project's `.pi/settings.json`.
+- Not applied: the default model, `mcp.json`, extensions, packages and a project's `.pi/settings.json`.
 - Skills in `~/.agents/skills` need nothing: Pi Roam reads them itself.
 
 ## Develop

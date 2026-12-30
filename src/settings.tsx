@@ -46,9 +46,10 @@ export function Settings({ held, readOnly }: ThingSettingsProps<typeof CliConfig
 	};
 	const { models } = held.data;
 	const { owner } = held.data;
+	const setAuth = readOnly || !owner ? undefined : held.can.edit?.setAuth;
 	const setModels = readOnly || !owner ? undefined : held.can.edit?.setModels;
 	const became = ({ state, detail }: EntryStatus): string =>
-		state === "used" || state === "noKey" || state === "notMade" ? t(state) : t(state, detail);
+		state === "used" || state === "noKey" || state === "oauth" || state === "notMade" ? t(state) : t(state, detail);
 	const byModel = found?.settings?.byModel ?? [];
 	return (
 		<>
@@ -94,6 +95,24 @@ export function Settings({ held, readOnly }: ThingSettingsProps<typeof CliConfig
 			</RowList>
 			<RowNote>{t("useModelsNote")}</RowNote>
 			{owner ? null : <RowNote>{t("ownersOnly")}</RowNote>}
+			{models.on ? (
+				<>
+					<RowList>
+						<SwitchRow
+							checked={models.auth}
+							description={models.authUnread ? t("authUnread") : undefined}
+							disabled={saving.pending}
+							label={t("useAuth")}
+							onChange={setAuth && ((on) => saving.run((ctx) => setAuth({ on }, ctx)))}
+						/>
+						<TextRow empty="" text={models.authFile} whole />
+						{models.oauth.length === 0 ? null : (
+							<ValueRow description={`${models.oauth.join(", ")}. ${t("oauthNote")}`} label={t("oauthLogins")} />
+						)}
+					</RowList>
+					<RowNote>{t("useAuthNote")}</RowNote>
+				</>
+			) : null}
 			{found === undefined ? null : (
 				<>
 					<RowHeading>{t("source")}</RowHeading>

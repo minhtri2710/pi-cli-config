@@ -45,6 +45,10 @@ export default defineFacet((host, facet) => {
 					await admitOwner(ctx);
 					return keeper.setModels(change, ctx);
 				},
+				setAuth: async (change, ctx) => {
+					await admitOwner(ctx);
+					return keeper.setAuth(change, ctx);
+				},
 				found: async () => findConfig(agentDir()),
 				set: async (change, ctx) => {
 					await switches.update((now) => ({ ...now, ...change }), ctx);

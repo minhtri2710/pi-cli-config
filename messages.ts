@@ -32,7 +32,14 @@ export const messages = piCliConfigPlugin.messages({
 		used: "In use.",
 		kept: (why: string) => `Its last good form is in use. Now invalid: ${why}`,
 		invalid: (why: string) => `Not used, invalid: ${why}`,
-		noKey: "Not used: it has no key in models.json.",
+		noKey: "Not used: it has no key.",
+		oauth: "Not used: the Pi CLI is signed in to it with OAuth. Sign in to it in Pi Roam.",
+		useAuth: "Use the API keys of auth.json",
+		useAuthNote:
+			"For entries of models.json without a key of their own. Everyone who can use them then uses these keys.",
+		authUnread: "auth.json can't be read. Requests that need its keys fail until it can be.",
+		oauthLogins: "OAuth logins, not used",
+		oauthNote: "Sign in to these in Pi Roam to use them here.",
 		sameAddress: (other: string) => `Not added: the model provider "${other}" here has the same address.`,
 		unchecked: (other: string) =>
 			`Not added: the address of the model provider "${other}" here can't be read to compare.`,

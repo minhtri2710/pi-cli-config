@@ -65,6 +65,11 @@ it("shows what became of each entry of models.json, and no key", { skip }, async
 	};
 	const { apiKey: _, ...open } = entry;
 	await writeFile(file, JSON.stringify({ providers: { mine: entry, open, wrong: { ...entry, api: "sk-fake" } } }));
+	const auth = join(AGENT_DIR, "auth.json");
+	await writeFile(
+		auth,
+		JSON.stringify({ open: { type: "api_key", key: "sk-fake" }, signed: { type: "oauth", access: "sk-fake" } }),
+	);
 	const page = await openPage({ plugins: [ROOT], as: owner, viewport: { ...PHONE, width: 390 } }, context);
 	try {
 		const { browser, server } = page;
@@ -75,19 +80,26 @@ it("shows what became of each entry of models.json, and no key", { skip }, async
 		await page.open(`/w/${pi}/t/${thing}/settings`);
 		await browser.wait('document.body.innerText.includes("Use the models of models.json")');
 		assert.ok(!(await browser.text("body")).includes("In use."), "off at first");
-		await browser.evaluate(
-			`[...document.querySelectorAll('[role="switch"], input[type="checkbox"]')].find((one) => (one.closest("label") ?? one.parentElement.parentElement).innerText.includes("models.json")).click()`,
-		);
+		const press = (label: string) =>
+			browser.evaluate(
+				`[...document.querySelectorAll('[role="switch"], input[type="checkbox"]')].find((one) => (one.closest("label") ?? one.parentElement.parentElement).innerText.includes(${JSON.stringify(label)})).click()`,
+			);
+		await press("models.json");
 		await browser.wait('document.body.innerText.includes("In use.")');
 		const text = await browser.text("body");
 		await browser.screenshot(join(SHOTS, "models-390.png"));
-		assert.ok(text.includes("Not used: it has no key in models.json."), text);
+		assert.ok(text.includes("Not used: it has no key."), text);
 		assert.ok(text.includes("Not used, invalid:"), text);
+		await press("auth.json");
+		await browser.wait('document.body.innerText.includes("signed. Sign in")');
+		await browser.wait('!document.body.innerText.includes("it has no key")');
+		await browser.screenshot(join(SHOTS, "auth-390.png"));
 		assert.ok(!(await browser.evaluate<string>("document.documentElement.outerHTML")).includes("sk-fake"));
 		assert.ok(await browser.evaluate("document.documentElement.scrollWidth <= innerWidth"), "no sideways scroll");
 		assert.deepEqual(browser.errors, []);
 	} finally {
 		await page.close(context);
 		await rm(file);
+		await rm(auth);
 	}
 });

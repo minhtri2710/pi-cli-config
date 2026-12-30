@@ -1,5 +1,5 @@
 // Reads the Pi CLI's settings and context file. Only the fields named here leave this file: nothing else of
-// settings.json is kept. models.json, which may hold keys, is read by `keeper.ts` alone; auth.json and mcp.json are
+// settings.json is kept. models.json, which may hold keys, and auth.json are read by `keeper.ts` alone; mcp.json is
 // never opened.
 import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";

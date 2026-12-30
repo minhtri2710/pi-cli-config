@@ -1,6 +1,7 @@
 // Keeps a model provider in Pi per usable entry of the Pi CLI's models.json, following its edits, and answers their
 // requests' auth. Keys and headers are in this object's memory only, as the file's texts: a variable or command is
-// resolved for one request and forgotten. What is stored: the switch and, per entry made, its name and a hash of each host.
+// resolved for one request and forgotten. A key of auth.json is not even kept as text: the file is read for each request
+// that needs it. What is stored: the switches and, per entry made, its name and a hash of each host.
 import { createHash } from "node:crypto";
 import { unwatchFile, watchFile } from "node:fs";
 import { homedir } from "node:os";
@@ -18,6 +19,7 @@ import {
 	map,
 	method,
 	obj,
+	opt,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	PluginError,
@@ -61,6 +63,7 @@ import { type ProgramFailed, runProgram } from "@earendil-works/pi-roam/v1/serve
 import { CliProvider, type EntryStatus, Models } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { piCliConfigPlugin } from "../plugin.ts";
+import { parseLogins } from "./cli-auth.ts";
 import { addressOf, boundTo, type CliEntry, checkEntry, parseModels, parseValue, variablesOf } from "./cli-models.ts";
 import { agentDir, readText } from "./config.ts";
 import { followVariables } from "./variables.ts";
@@ -76,6 +79,7 @@ export const Keeper = piCliConfigPlugin.local("models", {
 		/** By the provider's thing. */
 		offers: map(Offer),
 		setModels: method(obj({ on: bool() })),
+		setAuth: method(obj({ on: bool() })),
 		/** Reads the files again for a provider's Refresh. */
 		refresh: method(obj({ thing: ThingId })),
 		definition: method(obj({ thing: ThingId, model: ModelId }), unknown()),
@@ -91,7 +95,7 @@ const Rows = piCliConfigPlugin.local("model-rows", {
 
 const Kept = piCliConfigPlugin.document("models", {
 	version: 1,
-	schema: obj({ on: bool(), made: arr(obj({ name: str(), hosts: arr(str()) })) }),
+	schema: obj({ on: bool(), auth: opt(bool()), made: arr(obj({ name: str(), hosts: arr(str()) })) }),
 	initial: () => ({ on: false, made: [] as { name: string; hosts: string[] }[] }),
 	persist: true,
 	checkpointWhen: () => true,
@@ -128,6 +132,7 @@ export function serveModels(host: FacetHost<PiRoamPrincipal>): void {
 			const variables = followVariables(self);
 			const kept = self.document(Kept);
 			const file = join(agentDir(), "models.json");
+			const authFile = join(agentDir(), "auth.json");
 			/** The last good form of each entry, by name; and those in use, by thing. */
 			const good = new Map<string, CliEntry>();
 			let used = new Map<ThingId, CliEntry>();
@@ -136,7 +141,16 @@ export function serveModels(host: FacetHost<PiRoamPrincipal>): void {
 			let retry: NodeJS.Timeout | undefined;
 			/** The entries whose making failed, each logged once. */
 			const failed = new Set<string>();
-			const shown = self.writable<Omit<Models, "on" | "file">>({ unread: false, entries: [] });
+			/** Per entry, a hash of the key auth.json had just before models.json gave the entry's form in `good`. */
+			const keyBefore = new Map<string, string | undefined>();
+			/** What auth.json last had for each name, and the variables its keys read; never a key. */
+			let logins: ReadonlyMap<string, { kind: "key" | "oauth"; variables: string[] }> | undefined;
+			const shown = self.writable<Pick<Models, "unread" | "entries" | "authUnread" | "oauth">>({
+				unread: false,
+				entries: [],
+				authUnread: false,
+				oauth: [],
+			});
 			const offers = self.writable<Record<string, { name: string; models: ModelInfo[]; at: EpochMs }>>({});
 
 			/** Reads the file into `good`; what is wrong with each entry that is not, or `undefined` for the whole file. */
@@ -154,6 +168,15 @@ export function serveModels(host: FacetHost<PiRoamPrincipal>): void {
 				}
 				for (const name of good.keys()) if (!Object.hasOwn(entries, name)) good.delete(name);
 				return wrong;
+			};
+
+			/** auth.json's logins now; `undefined` when it can't be read. Without the file there are none. */
+			const readLogins = () => {
+				try {
+					return parseLogins(readText(authFile) ?? "{}");
+				} catch {
+					return undefined;
+				}
 			};
 
 			/** The addresses of the other model providers in Pi itself, by name; `undefined`: can't be read. */
@@ -195,10 +218,27 @@ export function serveModels(host: FacetHost<PiRoamPrincipal>): void {
 
 			const keep = async (ctx: Ctx<PiRoamPrincipal>) => {
 				clearTimeout(retry);
-				const { on } = kept.value;
+				const { on, auth } = kept.value;
 				const made = new Map(kept.value.made.map(({ name, hosts }) => [name, hosts]));
+				// Before models.json: a request reads it again after, and an equal key then had this address (`authorize`).
+				const found = on && auth ? readLogins() : {};
 				const wrong = on ? await read() : new Map<string, string>();
 				if (!on) good.clear();
+				for (const name of keyBefore.keys()) if (!good.has(name)) keyBefore.delete(name);
+				for (const name of good.keys()) {
+					// Unread for a moment: the key known before still counts, and a new one is refused.
+					if (found === undefined || wrong === undefined || wrong.has(name)) continue;
+					const login = Object.hasOwn(found, name) ? found[name] : undefined;
+					keyBefore.set(name, login?.kind === "key" ? hashOf(login.key) : undefined);
+				}
+				if (found !== undefined) {
+					logins = new Map(
+						Object.entries(found).map(([name, login]) => [
+							name,
+							{ kind: login.kind, variables: login.kind === "key" ? variablesOf(login.key) : [] },
+						]),
+					);
+				}
 				const pi = await things.pi({}, ctx);
 				const idFor = (name: string) => thingIdFor(pi, CliProvider, name);
 				const entries: EntryStatus[] = [];
@@ -208,8 +248,8 @@ export function serveModels(host: FacetHost<PiRoamPrincipal>): void {
 				let compared: Awaited<ReturnType<typeof others>> | undefined;
 				for (const [name, entry] of good) {
 					const status = (state: EntryStatus["state"], detail = "") => entries.push({ name, state, detail });
-					if (entry.apiKey === undefined) {
-						status("noKey");
+					if (entry.apiKey === undefined && logins?.get(name)?.kind !== "key") {
+						status(logins?.get(name) === undefined ? "noKey" : "oauth");
 						continue;
 					}
 					const hosts = entry.addresses.map(hashOf);
@@ -240,13 +280,17 @@ export function serveModels(host: FacetHost<PiRoamPrincipal>): void {
 					if (!good.has(name)) entries.push({ name, state: "invalid", detail });
 				}
 				// After a restart there may be no last good form: a provider made before stays, without models.
-				for (const [name, hosts] of made)
-					if (wrong === undefined ? !good.has(name) : wrong.has(name)) wanted.set(name, hosts);
+				for (const [name, hosts] of made) {
+					const entry = good.get(name);
+					const unsure = entry === undefined ? wrong === undefined || wrong.has(name) : logins === undefined;
+					if (unsure) wanted.set(name, hosts);
+				}
 				used = next;
 				variables.follow(
-					[...next.values()].flatMap(({ apiKey = "", headers }) =>
-						[apiKey, ...Object.values(headers)].flatMap(variablesOf),
-					),
+					[...next.values()].flatMap(({ key, apiKey, headers }) => [
+						...(apiKey === undefined ? (logins?.get(key)?.variables ?? []) : variablesOf(apiKey)),
+						...Object.values(headers).flatMap(variablesOf),
+					]),
 				);
 				const offer = () =>
 					offers.set(
@@ -291,8 +335,9 @@ export function serveModels(host: FacetHost<PiRoamPrincipal>): void {
 					}
 				}
 				offer();
+				const oauth = [...(logins ?? [])].flatMap(([name, { kind }]) => (kind === "oauth" ? [name] : [])).sort();
 				entries.sort((a, b) => (a.name < b.name ? -1 : 1));
-				shown.set({ unread: wrong === undefined, entries });
+				shown.set({ unread: wrong === undefined, entries, authUnread: found === undefined, oauth });
 				for (const name of made.keys()) {
 					const thing = idFor(name);
 					if (!wanted.has(name) && (await things.nameOf({ thing }, ctx)) !== null)
@@ -318,15 +363,28 @@ export function serveModels(host: FacetHost<PiRoamPrincipal>): void {
 						reportError("pi-cli-config: the models were not followed", error, ctx);
 				});
 			};
-			self.open(
-				async () => watchFile(file, { interval: LOOK_EVERY_MS, persistent: false }, again),
-				() => unwatchFile(file, again),
-			);
+			for (const path of [file, authFile]) {
+				self.open(
+					async () => watchFile(path, { interval: LOOK_EVERY_MS, persistent: false }, again),
+					() => unwatchFile(path, again),
+				);
+			}
 			self.onLive(async (ctx) => {
 				live = ctx;
 				again();
 			});
 
+			const keyInAuth = (name: string): string => {
+				const now = kept.value.auth ? readLogins() : {};
+				if (now === undefined) throw refusal("The Pi CLI's auth.json can't be read now.");
+				const login = Object.hasOwn(now, name) ? now[name] : undefined;
+				if (login?.kind !== "key") throw refusal(`The Pi CLI's auth.json has no API key for ${name} now.`);
+				if (hashOf(login.key) !== keyBefore.get(name))
+					throw refusal(
+						`The key of ${name} in auth.json changed while it was being read: nothing was sent. Send it again; if models.json is broken, mend it first.`,
+					);
+				return login.key;
+			};
 			const resolve = async (what: string, text: string, signal: AbortSignal): Promise<string> => {
 				const value = parseValue(text);
 				let result: string;
@@ -342,11 +400,22 @@ export function serveModels(host: FacetHost<PiRoamPrincipal>): void {
 				return result;
 			};
 			return {
-				models: self.derive([kept, shown], ([{ on }, now]) => ({ on, file, ...now })),
+				models: self.derive([kept, shown], ([{ on, auth = false }, now]) => ({ on, file, auth, authFile, ...now })),
 				offers: self.derive([offers], ([now]) => now),
 				setModels: async ({ on }, ctx) => {
 					await self.tx(async (tx) => {
-						(await tx.draft(kept)).on = on;
+						const draft = await tx.draft(kept);
+						draft.on = on;
+						// Its keys come back only when asked for again.
+						if (!on) draft.auth = false;
+					}, ctx);
+					await follow(ctx);
+					return null;
+				},
+				setAuth: async ({ on }, ctx) => {
+					await self.tx(async (tx) => {
+						const draft = await tx.draft(kept);
+						draft.auth = on && draft.on;
 					}, ctx);
 					await follow(ctx);
 					return null;
@@ -365,13 +434,15 @@ export function serveModels(host: FacetHost<PiRoamPrincipal>): void {
 					return found === undefined ? null : modelDefinition(found);
 				},
 				authorize: async ({ thing }, ctx) => {
+					// A key of auth.json is newer than what was last read of models.json: the address may be too.
+					if (used.get(thing)?.apiKey === undefined) await follow(ctx);
 					const entry = used.get(thing);
-					if (entry?.apiKey === undefined || !kept.value.on) throw refusal(NO_ENTRY);
+					if (entry === undefined || !kept.value.on) throw refusal(NO_ENTRY);
 					const signal = AbortSignal.any([
 						AbortSignal.timeout(COMMAND_MS + 5000),
 						...(ctx.abortSignal === undefined ? [] : [ctx.abortSignal]),
 					]);
-					const apiKey = await resolve(`The key of ${entry.key}`, entry.apiKey, signal);
+					const apiKey = await resolve(`The key of ${entry.key}`, entry.apiKey ?? keyInAuth(entry.key), signal);
 					const headers: Record<string, string> = {};
 					for (const [name, text] of Object.entries(entry.headers))
 						headers[name] = await resolve(`The header ${name} of ${entry.key}`, text, signal);
