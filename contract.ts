@@ -1,6 +1,19 @@
 // The plugin's things in Pi: which parts of the Pi CLI's config apply and what they are now, and a model provider per
-// entry of its models.json. The values stay in the Pi CLI's files.
-import { arr, bool, int, method, nul, obj, oneOf, opt, type Static, str, viewer } from "@earendil-works/pi-roam/v1";
+// entry of its models.json, and which servers of its mcp.json a place uses. The values stay in the Pi CLI's files.
+import {
+	admin,
+	arr,
+	bool,
+	int,
+	method,
+	nul,
+	obj,
+	oneOf,
+	opt,
+	type Static,
+	str,
+	viewer,
+} from "@earendil-works/pi-roam/v1";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { messages } from "./messages.ts";
 import { piCliConfigPlugin } from "./plugin.ts";
@@ -93,6 +106,61 @@ export const CliConfig = CliConfigV1.evolve((e) =>
 		.changeTick("read", { gives: ["switches", "found", "models", "owner"] })
 		.changeTick("edit", { gives: ["read", "set", "setModels", "setAuth"] }),
 );
+
+/**
+ * A server of mcp.json at a place: whether it is a program on this machine (else an address), whether it is switched on
+ * there, and what became of it. `off`: it could be used; `used`; `kept`: its entry can't be used now, its last good
+ * form is in use; `changed`: it became a program since it was switched on; `sameName`: another MCP server there has its
+ * name (`detail`), which stays; `oldPlace`: still at the archived place the thing was moved from; `notMade`: Pi
+ * refused it, such as by its policy. Not usable: `secret`, `detail` the field that holds or may hold a credential;
+ * `env`; `disabled` in the file; `invalid`, `detail` what is wrong.
+ */
+export const McpServerRow = obj({
+	name: str(),
+	program: bool(),
+	chosen: bool(),
+	state: oneOf(
+		"off",
+		"used",
+		"kept",
+		"changed",
+		"sameName",
+		"oldPlace",
+		"notMade",
+		"secret",
+		"env",
+		"disabled",
+		"invalid",
+	),
+	detail: str(),
+});
+
+/** The servers of mcp.json at a place: whether any are used, the file, whether it can't be read now, and each server. */
+export const McpView = obj({ on: bool(), file: str(), unread: bool(), servers: arr(McpServerRow) });
+export type McpView = Static<typeof McpView>;
+
+/**
+ * Which servers of mcp.json the agents at a place and below get: one at Global, more where people make one. People's
+ * only: no agent sees or switches it, since a server may be a program on this machine.
+ */
+export const CliMcp = piCliConfigPlugin.thing("mcp", {
+	version: 1,
+	seed: { name: "Pi CLI MCP servers", input: {} },
+	make: { atLeast: admin, for: "people" },
+	placeAtLeast: admin,
+	input: obj({}),
+	state: { view: McpView },
+	methods: {
+		setOn: method(obj({ on: bool() })),
+		/** `program`: what the caller was shown the server as. */
+		choose: method(obj({ name: str({ max: 100 }), program: bool(), on: bool() })),
+	},
+	ticks: {
+		read: { label: messages.message("tickRead"), for: "people", gives: ["view"], atLeast: viewer },
+		// No rung: Admin's.
+		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setOn", "choose"] },
+	},
+});
 
 /** An entry of models.json as a model provider: made and removed by this plugin only. */
 export const CliProvider = piCliConfigPlugin.thing("provider", {

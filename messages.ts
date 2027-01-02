@@ -43,6 +43,32 @@ export const messages = piCliConfigPlugin.messages({
 		sameAddress: (other: string) => `Not added: the model provider "${other}" here has the same address.`,
 		unchecked: (other: string) =>
 			`Not added: the address of the model provider "${other}" here can't be read to compare.`,
+		mcpTitle: "Pi CLI MCP servers",
+		mcpNote:
+			"The MCP servers of the Pi CLI's mcp.json, for the agents at this place and below. Nothing is used until it is switched on here.",
+		useMcp: "Use MCP servers of mcp.json",
+		mcpUnread: "mcp.json is missing or not whole. What was read last stays in use.",
+		noServers: "mcp.json names no servers.",
+		program: "Runs a program on this machine.",
+		address: "Reached at a web address.",
+		mcpOff: "Not in use.",
+		mcpUsed: "In use here. Its own page in Settings shows its connection and sign-in.",
+		mcpKept: "Its last good form is in use: its entry in the file can't be used now.",
+		mcpChanged: "Not in use: its entry changed since you switched it on. Switch it off and on again to agree to it.",
+		mcpSameName: (other: string) => `Not added: the MCP server "${other}" here has the same name. That one stays.`,
+		mcpOldPlace:
+			"Not added yet: it is still at the archived place this page was moved from. Restore that place first.",
+		mcpNotMade: "Not added: this Pi's policy doesn't allow it, or making it failed. It is tried again.",
+		mcpSecret: (field: string) =>
+			`Not used: "${field}" holds a credential or a variable, which is not copied. Add this server in Pi Roam and sign in there.`,
+		mcpEnv:
+			"Not used: it needs environment variables, which Pi Roam's MCP servers can't have. Their values are not copied.",
+		mcpDisabled: "Not used: switched off in mcp.json.",
+		mcpInvalid: (why: string) => `Not used, invalid: ${why}`,
+		mcpAdminsOnly: "Only an Admin of this place can switch these, where they were made.",
+		noProgram:
+			"You can't start programs on this machine from this place, so you can't switch on a server that is one.",
+		mcpHiddenLine: "Disabled here.",
 		hiddenLine: "Disabled here: agents here and below get none of the Pi CLI's config.",
 	},
 });
