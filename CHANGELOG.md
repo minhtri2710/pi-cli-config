@@ -6,6 +6,8 @@
   Settings; on a shared Pi, everyone can then use them.
 - Uses the API keys of the Pi CLI's `auth.json` for entries of `models.json` without one, once switched on. OAuth logins
   are only named.
+- Uses the servers of the Pi CLI's `mcp.json`, each once an Admin switches it on at Global or in a project. Entries with
+  credentials or environment variables are only named.
 - Applies `compaction.modelOverrides`.
 - Settings has "Pi CLI config": what applies now, and a switch each for the context file, code mode only, the queue modes and compaction.
 - The context file comes with its path.

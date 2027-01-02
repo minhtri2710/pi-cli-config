@@ -12,6 +12,7 @@ machine Pi Roam's server runs on, and never writes there.
 | `compaction.modelOverrides` | the same thresholds for that model, of every model provider whose type is the key's first part (`claude-code/…`, `anthropic/…`) | when a session's worker starts |
 | `models.json`, once switched on | a model provider for each entry | within about a second of an edit |
 | API keys of `auth.json`, once switched on | the key of an entry of `models.json` without its own | each request |
+| `mcp.json`, each server once switched on at a place | an MCP server at that place | within about a second of an edit |
 
 A setting that is absent leaves Pi Roam's own default. When `settings.json` can't be read as a session's worker starts,
 its queue modes and compaction apply from the first request at which it can.
@@ -84,6 +85,43 @@ a key, and the plugin keeps the key nowhere.
 - While `auth.json` can't be read, requests that need it fail, and work again once it is whole.
 - An API key for a built-in provider without an entry in `models.json` is not used: sign in to that provider in Pi Roam.
 
+## MCP servers of mcp.json
+
+Off at first. Settings has a page "Pi CLI MCP servers" at Global, and an Admin of a project adds one there with
+**+ New → Pi CLI MCP servers**. Each page is for the agents at its place and below:
+
+1. Switch on "Use MCP servers of mcp.json".
+2. Switch on each server you want there. The page says of every server in the file whether it is in use and, if not, why.
+
+So a server everyone needs goes on at Global, and one that only a project needs goes on in that project alone.
+
+Each server switched on becomes an MCP server of Pi Roam's own at that place, with its own page for its connection,
+sign-in and tools. `mcp.json` stays the source and is only read: edits are followed, and a server taken out of the file,
+or switched off, goes from Pi Roam with its sign-in. Back in the file, it waits to be switched on again. The
+file is followed at each edit and every half minute: a command or address changed on such a server's own page is set back,
+and one deleted there is made again. Change the file, or switch it off on this page, instead.
+
+- **Who can switch**: an Admin of the place, checked at each change. A server that is a program runs on the machine of Pi
+  Roam's server, as the account it runs as, so switching one on also needs the right to use that machine from there.
+  Agents can neither see nor switch these pages. Everyone who can open the place sees the names of the servers and the
+  path of the file, never a command, an address or a value.
+- **Credentials are not copied.** A server with `headers`, `oauth` or `auth`, a `${NAME}`, or something that looks like a
+  credential in its address, command or name is not used, and the page says where. That includes every `--header` and
+  every `NAME=value` in capitals. Add it in Pi Roam by hand and sign in there. The look is a guess: it can refuse a
+  harmless value, and a credential that looks like an ordinary word is not caught. What is taken is kept in Pi Roam's database and shown on the server's own page.
+- **`env`** is not used either: Pi Roam's MCP servers have no environment variables of their own.
+- **Same name**: where an MCP server with the same name already applies, yours or one from a place above, that one stays
+  and the page says so. This is compared when a server is added; one you make later, and the servers of
+  `~/.config/pi/mcp.json`, are not compared.
+- **An address that becomes a program** in the file is taken away until someone switches it on again. A new address or a
+  new command is followed without asking: whoever can write `mcp.json` decides what runs.
+- **A file that is missing or half written** changes nothing, and the page says so. A server whose entry can no longer be
+  used stays in its last good form. `timeout` and `protocol` are not applied, and `cwd` must be a full path.
+- **Moving the page** to another place switches it off, within about half a minute. In an archived place nothing changes
+  until it is back; then the file is followed again, also within half a minute.
+- **Before you remove this plugin** or go back to a version without this page, switch the servers off: those in use stay
+  in Pi Roam as ordinary MCP servers.
+
 ## Limits
 
 - `only` hides tools, as in the Pi CLI; it does not block them. A model that calls `bash` directly anyway still runs it.
@@ -91,7 +129,7 @@ a key, and the plugin keeps the key nowhere.
 - `reserveTokens` counts back from the context window Pi Roam lists for the model: one larger than that window compacts at
   every turn.
 - `modelOverrides` of a compatible endpoint don't apply: Pi Roam gives them all one type, not the Pi CLI's provider name.
-- Not applied: the default model, `mcp.json`, extensions, packages and a project's `.pi/settings.json`.
+- Not applied: the default model, a project's `.pi/mcp.json`, extensions, packages and a project's `.pi/settings.json`.
 - Skills in `~/.agents/skills` need nothing: Pi Roam reads them itself.
 
 ## Develop
